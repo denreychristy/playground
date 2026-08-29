@@ -257,6 +257,10 @@ def check_collision(ecs: EntityComponentSystem) -> None:
 		for entity, _ in entities:
 			ecs.destroy_entity(entity)
 		create_snake(ecs)
+		ecs.set_resource(Direction.RIGHT)
+		score = ecs.get_resource(Score)
+		score.current = 0
+		score.update_surfaces()
 
 # ================================================================================================ #
 # Display System
