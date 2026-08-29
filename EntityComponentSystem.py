@@ -202,7 +202,7 @@ class EntityComponentSystem:
 			if (mask & query_mask) == query_mask:
 				yield entity, *(pool[entity] for pool in pools)
 
-	def query_first(self, *component_types: Type):
+	def query_first(self, *component_types: Type) -> tuple[Any, ...] | None:
 		"""Returns the first entity found with the matching component types."""
 		query_mask = self._registry.get_query_mask(*component_types)
 		if query_mask == 0: return
@@ -279,5 +279,12 @@ class EntityComponentSystem:
 		self.events.clear()
 		self._added_components.clear()
 		self._removed_components.clear()
+
+# ================================================================================================ #
+
+class NoResourceError(Exception):
+	def __init__(self, resource_type: type):
+		self._resource_type: type = resource_type
+		super().__init__(f'No ECS Resource of type {type(self._resource_type)} exists.')
 
 # ================================================================================================ #
