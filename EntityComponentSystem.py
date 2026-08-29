@@ -196,10 +196,11 @@ class EntityComponentSystem:
 
 		pools = [self._components[c] for c in component_types if c in self._components]
 		if len(pools) < len(component_types):
-			return  # One of the components has never been registered
+			return
 
-		for entity, mask in self._entity_masks.items():
-			if (mask & query_mask) == query_mask:
+		for entity in list(self._entity_masks.keys()):
+			mask = self._entity_masks.get(entity)
+			if mask is not None and (mask & query_mask) == query_mask:
 				yield entity, *(pool[entity] for pool in pools)
 
 	def query_first(self, *component_types: Type) -> tuple[Any, ...] | None:

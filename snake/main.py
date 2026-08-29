@@ -10,7 +10,7 @@ from time import time
 
 import pygame as pg
 
-from EntityComponentSystem import *
+from modules import *
 
 # ================================================================================================ #
 # Constants
@@ -20,20 +20,16 @@ GROUND_SIZE = 400
 GRID_SIZE = 20
 CELL_SIZE = GROUND_SIZE // GRID_SIZE
 
-class Color:
-	BACKGROUND	= ( 31,  31,  31)
-	FOOD	 	= (127, 127, 255)
-	GROUND		= ( 31,  63,  31)
-	SNAKE		= (  0,   0,   0)
-
 # ================================================================================================ #
-# Direction Resource
+# Flag Resource
 
-class Direction(IntEnum):
-	LEFT	= 0
-	UP		= 1
-	RIGHT	= 2
-	DOWN	= 3
+class Flags:
+	def __init__(self):
+		self.direction_changed_this_frame: bool = False
+
+def reset_direction_change_flag(ecs: EntityComponentSystem):
+	flags = ecs.get_resource(Flags)
+	flags.direction_changed_this_frame = False
 
 # ================================================================================================ #
 # Ground Resource
@@ -76,6 +72,8 @@ class Window:
 	def __init__(self):
 		self._surf: pg.surface.Surface = pg.display.set_mode((960, 540))
 		self._rect: pg.rect.FRect = self._surf.get_frect()
+
+		pg.display.set_caption('Snake')
 
 	@property
 	def rect(self) -> pg.rect.FRect:
@@ -164,16 +162,23 @@ def handle_quit(ecs: EntityComponentSystem, event: pg.event.Event) -> None:
 def handle_wasd(ecs: EntityComponentSystem, event: pg.event.Event) -> None:
 	if not event.type == pg.KEYDOWN: return
 
+	flags = ecs.get_resource(Flags)
+	if flags.direction_changed_this_frame: return
+
 	current_direction = ecs.get_resource(Direction)
 
 	if event.key in (pg.K_a, pg.K_LEFT) and current_direction != Direction.RIGHT:
 		ecs.set_resource(Direction.LEFT)
+		flags.direction_changed_this_frame = True
 	elif event.key in (pg.K_w, pg.K_UP) and current_direction != Direction.DOWN:
 		ecs.set_resource(Direction.UP)
+		flags.direction_changed_this_frame = True
 	elif event.key in (pg.K_d, pg.K_RIGHT) and current_direction != Direction.LEFT:
 		ecs.set_resource(Direction.RIGHT)
+		flags.direction_changed_this_frame = True
 	elif event.key in (pg.K_s, pg.K_DOWN) and current_direction != Direction.UP:
 		ecs.set_resource(Direction.DOWN)
+		flags.direction_changed_this_frame = True
 
 def input_system(ecs: EntityComponentSystem) -> None:
 	for event in pg.event.get():
@@ -228,6 +233,7 @@ def move_snake_system(ecs: EntityComponentSystem) -> None:
 		if food is None: return
 		food_entity, _ = food
 		ecs.destroy_entity(food_entity)
+		ecs.get_resource(Score).increment()
 
 # ================================================================================================ #
 # Spawn Food System
@@ -246,12 +252,11 @@ def check_collision(ecs: EntityComponentSystem) -> None:
 	if len(list(query)) == 0: return
 
 	snake = [pos for _, _, pos in query]
-	if len(list(set(snake))) < len(snake):
-		entities = ecs.query(SnakeBody)
+	if len(set(snake)) < len(snake):
+		entities = list(ecs.query(SnakeBody))
 		for entity, _ in entities:
 			ecs.destroy_entity(entity)
 		create_snake(ecs)
-		print('check')
 
 # ================================================================================================ #
 # Display System
@@ -284,6 +289,19 @@ def display_system(ecs: EntityComponentSystem) -> None:
 		)
 		pg.draw.rect(window.surf, Color.FOOD, rect)
 
+	# Show Scores
+	score = ecs.get_resource(Score)
+	score.current_rect.center = (
+		window.rect.centerx + GROUND_SIZE // 2 + (window.rect.width - GROUND_SIZE) // 4,
+		window.rect.centery
+	)
+	window.surf.blit(score.current_surf, score.current_rect)
+	score.best_rect.center = (
+		window.rect.centerx - GROUND_SIZE // 2 - (window.rect.width - GROUND_SIZE) // 4,
+		window.rect.centery
+	)
+	window.surf.blit(score.best_surf, score.best_rect)
+
 	# Flip
 	pg.display.flip()
 
@@ -303,15 +321,22 @@ class Snake:
 	def set_resources(self) -> None:
 		self.ecs.set_resource(Window())
 		self.ecs.set_resource(pg.time.Clock())
-		self.ecs.set_resource(Ground())
 		self.ecs.set_resource(Direction.RIGHT)
+		self.ecs.set_resource(Flags())
+		self.ecs.set_resource(Ground())
+		self.ecs.set_resource(Score())
 
 	def set_systems(self) -> None:
 		self.ecs.add_system(startup_system, Stage.STARTUP)
+
 		self.ecs.add_system(input_system, Stage.PRE_UPDATE)
+
 		self.ecs.add_system(spawn_food, Stage.UPDATE)
 		self.ecs.add_system(move_snake_system, Stage.UPDATE)
+
 		self.ecs.add_system(check_collision, Stage.POST_UPDATE)
+		self.ecs.add_system(reset_direction_change_flag, Stage.POST_UPDATE)
+
 		self.ecs.add_system(display_system, Stage.RENDER)
 
 	# ================================================== #
